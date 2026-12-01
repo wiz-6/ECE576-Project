@@ -8,7 +8,7 @@ import shlex
 
 import numpy as np
 
-from analysis import candidate_profile, build_profile, collect_ttest, merge_profiles, recover_key
+from analysis import profile_ready, candidate_profile, build_profile, collect_ttest, merge_profiles, recover_key
 from chip import LeakyChip, init_chip
 from help import COMMAND_NAMES, COMMON_COMMANDS, STAGE_COMMANDS, STAGE_GOALS, SETTINGS, stage_topics, command_choices, setting_names, resolve_command, help as show_help, public_text, update_command_references
 
@@ -19,8 +19,10 @@ class Game:
     def __init__(self, terminal):
         self.terminal = terminal
         terminal.completion_provider = self.completions
+        terminal.stage_navigation = self.navigate_stage
         self.username = None
         self.stage = 0
+        self.completed = False
         self.assessment_result = None
         self.selected = None
         self.sample = None
@@ -49,6 +51,7 @@ class Game:
         # Leak windows come from the username seed so restarts reproduce the same chips.
         self.chips = [init_chip(kind, rng.randint(0, 195)) for kind in kinds]
         self.stage = 0
+        self.completed = False
         self.selected = self.sample = self.profile = self.attack = None
         self.profile_submitted = False
         self.assessment_result = None
@@ -64,12 +67,45 @@ class Game:
         self.guesses = []
         self.key_guesses = []
         self.terminal.reset_views()
+        from assessment_ui import AssessmentUI
+        self.terminal.assessment_ui = AssessmentUI(self)
+        from profile_ui import ProfileUI
+        self.terminal.profile_ui = ProfileUI(self)
+        from recovery_ui import RecoveryUI
+        self.terminal.recovery_ui = RecoveryUI(self)
         self.terminal.set_traces([chip.get_trace(0, self.secret_key) for chip in self.chips], 0)
         self.terminal.history.clear()
         self.terminal.history_index = 0
         print(f"Welcome, {username}! Recover one AES key byte through three experiments.")
         self.status()
         self.describe_goal()
+
+    def navigate_stage(self, stage):
+        """Visit an earned stage without changing accepted experiment results."""
+        if (self.username is None or self.terminal.analysis_future is not None
+                or (getattr(self.terminal, "assessment_ui", None) is not None
+                    and self.terminal.assessment_ui.busy())):
+            return
+        unlocked = 2 if self.profile_submitted else (1 if self.selected is not None else 0)
+        if stage not in range(unlocked + 1) or stage == self.stage:
+            return
+        self.stage = stage
+        if stage == 0:
+            self.view(["ttest", str(self.selected or self.last_test)]) if self.tests else self.view(["traces"])
+        elif stage == 1:
+            self.show_profile()
+        else:
+            self.show_attack()
+        self.terminal.completion = None
+        self.sync_stage_header()
+        self.terminal.write(f"Stage {self.stages[stage]}")
+        self.terminal.write("Goal: " + STAGE_GOALS[stage])
+
+    def sync_stage_header(self):
+        self.terminal.stage_text = self.stages[self.stage]
+        self.terminal.stage_index = self.stage
+        self.terminal.unlocked_stage = 2 if self.profile_submitted else (1 if self.selected is not None else 0)
+        self.terminal.game_completed = self.completed
 
     def describe_goal(self):
         print("Goal: " + STAGE_GOALS[self.stage])
@@ -86,7 +122,7 @@ class Game:
             print(f"Random trials: {self.random_trials if self.random_trials is not None else 'not set'}")
             print(f"Recorded t-tests: {len(self.tests)}")
         elif self.stage == 1:
-            print(f"Profile: {'ready' if self.profile and self.profile['monotonic'] else 'not ready'}")
+            print(f"Profile: {'ready' if profile_ready(self.profile) else 'not ready'}")
             print(f"Profile key: {self.profile_key if self.profile_key is not None else 'not set'}")
             print(f"Selected plaintexts: {len(self.profile_inputs) if self.profile_inputs else 'not set'}")
             print(f"Trials per plaintext: {self.profile_trials}")
@@ -183,6 +219,8 @@ class Game:
             stage_specific = set().union(*STAGE_COMMANDS)
             self.require(name not in stage_specific or name in STAGE_COMMANDS[self.stage],
                          "That command is unavailable in the current stage.")
+            self.require(not self.profile_submitted or name not in ("profile-key", "profile-inputs", "profile-trials", "profile"),
+                         "This profile has already been submitted. Restart the game to build a new profile.")
             if name in ("exit", "status", "cancel", "goal"):
                 self.require(not args, f"Usage: {COMMAND_NAMES.get(name, name)}")
             if name == "help":
@@ -263,9 +301,8 @@ class Game:
                 case "submit-profile":
                     self.require(not args, "Usage: submit-profile")
                     self.require_assessment()
-                    self.require(self.profile is not None and self.profile["monotonic"]
-                                 and all(n >= 20 for n in self.profile["counts"]),
-                                 "Profile submission rejected: nine increasing class means and at least 20 observations per class are required.")
+                    self.require(profile_ready(self.profile),
+                                 "Profile submission rejected: all nine classes need at least 20 observations, finite means, and finite nonnegative standard deviations.")
                     self.profile_submitted = True
                     self.stage = 2
                     self.show_attack()
@@ -305,8 +342,7 @@ class Game:
             message = str(error)
             print(public_text(message) if message.startswith("Usage:") else update_command_references(message))
         finally:
-            self.terminal.stage_text = self.stages[self.stage]
-            self.terminal.stage_index = self.stage
+            self.sync_stage_header()
 
     def ttest(self, args):
         self.require(self.threshold is not None, "No t threshold defined. See help t-threshold.")
@@ -351,6 +387,11 @@ class Game:
         if not correct:
             print("Chip and sample guess is incorrect. Try again!")
             return
+        if self.selected is not None and self.profile is not None:
+            print(f"Identification already accepted: chip {self.selected}, sample {self.sample}.")
+            self.stage = 1
+            self.show_profile()
+            return
         self.selected = chip
         self.sample = sample
         self.assessment_result = copy.deepcopy(self.tests[chip])
@@ -369,7 +410,7 @@ class Game:
             "values": profile["means"] if profile else [None] * 9,
             "stddev": profile["stddev"] if profile else [None] * 9,
             "accepted": self.profile_submitted,
-            "ready": bool(profile and profile["monotonic"]),
+            "ready": profile_ready(profile),
         })
 
     def clear_profile(self):
@@ -415,7 +456,7 @@ class Game:
                           f"{self.profile['stddev'][hw]:7.3f}")
             self.show_profile()
             filled = sum(n > 0 for n in self.profile["counts"])
-            if self.profile["monotonic"]:
+            if profile_ready(self.profile):
                 print("Profile ready; not submitted.")
             else:
                 self.stage = 1
@@ -424,9 +465,8 @@ class Game:
                 elif any(n < 20 for n in self.profile["counts"]):
                     print("Profile not accepted: fewer than 20 observations in a class.")
                 else:
-                    print("Profile not accepted: class means are not strictly increasing.")
-            self.terminal.stage_text = self.stages[self.stage]
-            self.terminal.stage_index = self.stage
+                    print("Profile not accepted: class statistics are not finite and usable.")
+            self.sync_stage_header()
         total = count * len(plaintexts)
         self.start(f"Profiling chip copy: {total} traces / fixed key 0x{key:02X} / {len(plaintexts)} plaintexts",
                    lambda cancel, progress: build_profile(controlled_chip, key, self.sample,
@@ -446,7 +486,7 @@ class Game:
 
     def attacking(self, args):
         self.require(len(args) <= 1, "Usage: attack [trace count 1-50000]")
-        self.require(self.stage == 2 and self.profile_submitted and self.profile is not None and self.profile["monotonic"],
+        self.require(self.stage == 2 and self.profile_submitted and profile_ready(self.profile),
                      "No accepted profile is available in the current stage.")
         self.require_assessment()
         self.require(self.attack_inputs is not None, "No target plaintexts selected. See help attack-inputs.")
@@ -475,6 +515,7 @@ class Game:
         self.key_guesses.append({"key": key, "correct": correct})
         if correct:
             self.stage = 3
+            self.completed = True
             print(f"You win! Recovered secret AES key byte 0x{key:02X}. All three stages complete!")
             print("You identified data-dependent leakage, built a profile, and recovered the key byte.")
         else:
@@ -512,7 +553,7 @@ class Game:
                 "profile_inputs": self.profile_inputs, "attack_inputs": self.attack_inputs, "profile_trials": self.profile_trials, "ttests": list(self.tests.values()), "profile": self.profile,
                 "attack": self.attack, "attack_history": self.attack_history,
                 "chip_guesses": self.guesses, "key_guesses": self.key_guesses,
-                "completed": self.stage == 3}
+                "completed": self.completed}
         # Secret key and hidden chip identities are never included in the report.
         with path.open('x') as stream:
             json.dump(data, stream, indent=2)

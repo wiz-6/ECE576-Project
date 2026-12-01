@@ -37,6 +37,7 @@ class TerminalTests(unittest.TestCase):
     def test_render_views_editing_and_background_completion(self):
         self.terminal.draw()
         self.send('gui-student')
+        self.terminal.assessment_ui = None  # Exercise the shared terminal widget directly.
         self.assertEqual(len(self.terminal.traces), 4)
         self.send('t-threshold 3.25')
         self.send('fixed-trials 100')
@@ -67,6 +68,71 @@ class TerminalTests(unittest.TestCase):
         self.send('exit')
         self.assertFalse(self.terminal.running)
 
+    def test_clicking_only_unlocked_stages_and_restoring_views(self):
+        def click(stage):
+            width = self.terminal.screen.get_width()
+            self.terminal.handle_event(pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN, button=1, pos=((2 * stage + 1) * width // 6, 15)))
+
+        click(1)
+        self.assertIsNone(self.game.username)
+        self.send('navigation-student')
+        click(1)
+        click(2)
+        self.assertEqual(self.game.stage, 0)
+        self.game.selected = 1
+        self.game.sample = 10
+        self.game.stage = 1
+        self.game.sync_stage_header()
+        for size in ((960, 640), (640, 480)):
+            self.terminal.screen = pygame.display.set_mode(size, pygame.RESIZABLE)
+            self.terminal.draw()
+            click(0)
+            self.assertEqual(self.game.stage, 0)
+            self.assertIsNone(self.terminal.plot)
+            click(2)
+            self.assertEqual(self.game.stage, 0)
+            click(1)
+            self.assertEqual(self.game.stage, 1)
+            self.assertEqual(self.terminal.plot['kind'], 'profile')
+            self.terminal.draw()
+        self.game.profile = {"means": list(range(9)), "counts": [20] * 9,
+                             "stddev": [1] * 9, "monotonic": True, "sample": 10}
+        self.game.profile_submitted = True
+        self.game.sync_stage_header()
+        click(2)
+        self.assertEqual(self.game.stage, 2)
+        self.assertEqual(self.terminal.plot['kind'], 'recovery')
+        self.terminal.draw()
+        click(1)
+        self.send('set profile-key 12')
+        self.assertTrue(self.game.profile_submitted)
+        self.assertIn('already been submitted', '\n'.join(self.terminal.lines))
+        click(2)
+        self.terminal.analysis_future = object()
+        click(0)
+        self.assertEqual(self.game.stage, 2)
+        self.terminal.analysis_future = None
+        self.send('restart-game')
+        click(2)
+        self.assertEqual(self.game.stage, 0)
+
+    def test_fullscreen_text_is_rasterized_at_native_resolution(self):
+        self.send('fullscreen-student')
+        for width, height in ((1920, 1080), (2560, 1440)):
+            self.terminal.screen = pygame.display.set_mode((width, height), pygame.RESIZABLE)
+            self.terminal.draw()
+            size = max(8, round(14 * min(width / 960, (height - 40) / 720)))
+            font = self.terminal.ui_fonts[size]
+            label = font.render('LEAK ASSESSMENT', True, (143, 166, 183))
+            expected = pygame.Surface(label.get_size())
+            expected.fill((15, 20, 27))
+            expected.blit(label, (0, 0))
+            position = (round(24 * width / 960), round(40 + 12 * (height - 40) / 720))
+            actual = self.terminal.screen.subsurface(pygame.Rect(position, label.get_size()))
+            self.assertEqual(pygame.image.tobytes(actual, 'RGB'), pygame.image.tobytes(expected, 'RGB'))
+        self.assertIsNone(self.terminal.ui_text_commands)
+
     def test_stage_aware_tab_completion_and_cycling(self):
         def tab(text=None, cursor=None, reverse=False):
             if text is not None:
@@ -78,6 +144,9 @@ class TerminalTests(unittest.TestCase):
             return self.terminal.input
         self.assertEqual(tab('cap'), 'cap')  # Username input is not a command.
         self.send('student')
+        self.terminal.assessment_ui = None
+        self.terminal.profile_ui = None
+        self.terminal.recovery_ui = None  # Exercise terminal completion independently of stage UIs.
         history = self.terminal.history[:]
         self.assertEqual(tab('cap'), 'capture-power-traces')
         self.assertEqual(tab('run-t 2', cursor=5), 'run-ttest 2')
@@ -103,6 +172,9 @@ class TerminalTests(unittest.TestCase):
     def test_only_completed_leaky_chip_test_allows_progression(self):
         from chip import LeakyChip
         self.send('student')
+        self.terminal.assessment_ui = None
+        self.terminal.profile_ui = None
+        self.terminal.recovery_ui = None  # Exercise terminal completion independently of stage UIs.
         number = next(i for i, chip in enumerate(self.game.chips, 1) if isinstance(chip, LeakyChip))
         self.send('fixed-trials 50000')
         self.send('random-trials 50000')

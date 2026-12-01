@@ -50,6 +50,31 @@ def checkpoint(cancel, progress, done, total):
         progress(done, total)
 
 
+def profile_ready(profile):
+    """Coverage and usable measured statistics, independent of class ordering."""
+    if profile is None:
+        return False
+    try:
+        counts = np.asarray(profile['counts'], dtype=float)
+        means = np.asarray(profile['means'], dtype=float)
+        stds = np.asarray(profile['stddev'], dtype=float)
+        return bool(counts.shape == means.shape == stds.shape == (9,)
+                    and np.all(np.isfinite(counts)) and np.all(counts >= 20)
+                    and np.all(np.isfinite(means)) and np.all(np.isfinite(stds))
+                    and np.all(stds >= 0))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def label_intermediate(plaintext, key):
+    """Explain the modeled intermediate using a known key or a key hypothesis."""
+    from chip import SBOX
+    mixed = plaintext ^ key
+    output = SBOX[mixed]
+    return dict(plaintext=plaintext, key=key, xor=mixed, sbox=output,
+                bits=f'{output:08b}', hw=output.bit_count())
+
+
 def build_profile(chip, key, sample, plaintexts, count=20, cancel=None, progress=None):
     """Keep the chosen key fixed and measure only the student's selected plaintexts."""
     from chip import SBOX
@@ -61,18 +86,21 @@ def build_profile(chip, key, sample, plaintexts, count=20, cancel=None, progress
     counts = np.zeros(9, dtype=int)
     total = len(plaintexts) * count
     done = 0
+    examples = {}
     for trial in range(count):
         for plaintext in plaintexts:
             checkpoint(cancel, progress, done, total)
             hw = SBOX[plaintext ^ key].bit_count()
             value = float(chip.get_trace(plaintext, key)[sample])
+            if plaintext not in examples:
+                examples[plaintext] = dict(**label_intermediate(plaintext, key), sample=sample, power=value)
             counts[hw] += 1
             delta = value - means[hw]
             means[hw] += delta / counts[hw]
             m2[hw] += delta * (value - means[hw])
             done += 1
     checkpoint(cancel, progress, done, total)
-    return {"key": key, "sample": sample, "plaintexts": list(plaintexts), "trials_per_input": count,
+    return {"key": key, "sample": sample, "examples": list(examples.values()), "plaintexts": list(plaintexts), "trials_per_input": count,
             "batches": [{"plaintexts": list(plaintexts), "trials_per_input": count}],
             "counts": counts.tolist(),
             "means": [float(means[hw]) if counts[hw] else None for hw in range(9)],
@@ -88,6 +116,9 @@ def merge_profiles(previous, incoming):
         raise ValueError("Profiles must use the same known key and sample")
     import copy
     result = copy.deepcopy(previous)
+    examples = {e["plaintext"]: e for e in previous.get("examples", [])}
+    examples.update({e["plaintext"]: e for e in incoming.get("examples", [])})
+    result["examples"] = list(examples.values())
     if "plaintexts" in incoming:
         result["plaintexts"] = sorted(set(previous.get("plaintexts", [])) | set(incoming["plaintexts"]))
         result.setdefault("batches", []).append({"plaintexts": incoming["plaintexts"],

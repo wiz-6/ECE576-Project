@@ -27,10 +27,19 @@ class Terminal:
         self.bold_font = pygame.font.SysFont("monospace", 20, bold=True)
         self.small_font = pygame.font.SysFont("monospace", 14)
         self.axis_font = pygame.font.SysFont("monospace", 16)
+        self.ui_fonts = {}
+        self.ui_text_commands = None
+        self.ui_overlay_start = None
         self.pointer = None
         self.trace_buttons = []
+        self.assessment_ui = None
+        self.profile_ui = None
+        self.recovery_ui = None
         self.stage_text = "WELCOME"
         self.stage_index = None
+        self.unlocked_stage = 0
+        self.game_completed = False
+        self.stage_navigation = lambda stage: None
         self.plot = None
         self.charts = {}
         self.job_progress = (0, 1)
@@ -125,10 +134,29 @@ class Terminal:
         self.completion = session
         self.scroll = 0
 
+    def stage_ui(self):
+        return {0: self.assessment_ui, 1: self.profile_ui,
+                2: self.recovery_ui, 3: self.recovery_ui}.get(self.stage_index)
+
     def handle_event(self, event):
+        ui = self.stage_ui()
+        if ui is not None:
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and event.pos[1] < 38:
+                self.stage_navigation(min(2, max(0, event.pos[0] * 3 // self.screen.get_width())))
+                return
+            if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL, pygame.TEXTINPUT, pygame.KEYDOWN):
+                if hasattr(event, "pos"):
+                    event = pygame.event.Event(event.type, {**event.dict, "pos": (
+                        event.pos[0] * 960 // self.screen.get_width(),
+                        40 + (event.pos[1] - 40) * 720 // max(1, self.screen.get_height() - 40))})
+                ui.event(event)
+                return
         if event.type == pygame.QUIT:
             self.running = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if 0 <= event.pos[1] < 38 and 0 <= event.pos[0] < self.screen.get_width():
+                self.stage_navigation(min(2, event.pos[0] * 3 // self.screen.get_width()))
+                return
             if self.plot is not None and self.plot.get("kind") == "recovery" and self.plot.get("result"):
                 for rect, direction in self.trace_buttons:
                     if rect.collidepoint(event.pos):
@@ -217,8 +245,17 @@ class Terminal:
                 self.analysis_job[1](result)
         except CaptureCancelled as error:
             output.write(str(error))
+            if self.stage_index == 0 and self.assessment_ui is not None:
+                self.assessment_ui.started = None
+                self.assessment_ui.pending = None
+                self.assessment_ui.selected = self.assessment_ui.previous_selection
+                self.assessment_ui.message = str(error)
+            elif self.stage_ui() is not None:
+                self.stage_ui().message = str(error)
         except Exception as error:
             output.write(f"Experiment failed: {error}")
+            if self.stage_ui() is not None:
+                self.stage_ui().message = f"Experiment failed: {error}"
         finally:
             self.analysis_future = None
             self.write(output.getvalue())
@@ -589,17 +626,73 @@ class Terminal:
             left = index * width // 3
             right = (index + 1) * width // 3
             current = self.stage_index == index
-            done = self.stage_index is not None and self.stage_index > index
+            unlocked = self.stage_index is not None and index <= self.unlocked_stage
+            done = unlocked and (index < self.unlocked_stage or self.game_completed)
+            if not unlocked:
+                title += " [locked]"
             background = (35, 59, 73) if current else (17, 25, 34)
-            color = (229, 242, 249) if current else ((111, 231, 181) if done else (107, 126, 144))
+            color = (229, 242, 249) if current else ((111, 231, 181) if unlocked else (107, 126, 144))
             pygame.draw.rect(self.screen, background, (left, 0, right - left, 38))
             if current or done:
                 pygame.draw.line(self.screen, color, (left + 8, 37), (right - 8, 37), 2)
             text = self.small_font.render(title, True, color)
             self.screen.blit(text, (left + 12, 12))
 
+    def draw_ui_text(self, commands, ui):
+        """Rasterize glyphs at display resolution instead of enlarging a bitmap."""
+        width, height = self.screen.get_size()
+        sx, sy = width / 960, max(1, height - 40) / 720
+        size = max(8, round(14 * min(sx, sy)))
+        if size not in self.ui_fonts:
+            self.ui_fonts[size] = pygame.font.SysFont('monospace', size)
+        font = self.ui_fonts[size]
+        content = pygame.Rect(0, 40, width, max(1, height - 40))
+        overlay = None
+        if self.ui_overlay_start is not None:
+            box = ui.dropdown_bounds
+            overlay = pygame.Rect(round(box.x * sx), round(40 + (box.y - 40) * sy),
+                                  round(box.width * sx), round(box.height * sy))
+        previous_clip = self.screen.get_clip()
+        try:
+            for index, (text, x, y, color) in enumerate(commands):
+                glyphs = font.render(text, True, color)
+                position = (round(x * sx), round(40 + (y - 40) * sy))
+                clips = [content]
+                # Dropdown backgrounds cover labels beneath them, including partial labels.
+                if overlay is not None and index < self.ui_overlay_start:
+                    clips = [pygame.Rect(0, content.top, width, max(0, overlay.top - content.top)),
+                             pygame.Rect(0, overlay.bottom, width, max(0, content.bottom - overlay.bottom)),
+                             pygame.Rect(0, overlay.top, max(0, overlay.left), overlay.height),
+                             pygame.Rect(overlay.right, overlay.top, max(0, width - overlay.right), overlay.height)]
+                for clip in clips:
+                    self.screen.set_clip(content.clip(clip))
+                    self.screen.blit(glyphs, position)
+        finally:
+            self.screen.set_clip(previous_clip)
+
     def draw(self):
         self.poll_analysis()
+        ui = self.stage_ui()
+        if ui is not None:
+            screen = self.screen
+            self.screen = pygame.Surface((960, 760))
+            self.screen.fill((15, 20, 27))
+            self.ui_text_commands = []
+            self.ui_overlay_start = None
+            try:
+                ui.draw()
+                commands = self.ui_text_commands
+                canvas = self.screen
+            finally:
+                self.screen = screen
+                self.ui_text_commands = None
+            screen.fill((15, 20, 27))
+            screen.blit(pygame.transform.smoothscale(canvas.subsurface((0, 40, 960, 720)),
+                        (screen.get_width(), max(1, screen.get_height() - 40))), (0, 40))
+            self.draw_ui_text(commands, ui)
+            self.draw_stage_header(screen.get_width())
+            pygame.display.flip()
+            return
         width, height = self.screen.get_size()
         self.screen.fill((15, 20, 27))
         split = height // 2

@@ -178,7 +178,7 @@ help_texts = {
         "Usage: build-profile [clear]. The chip/sample guess must be accepted and profile-key and profile-inputs defined first. "
         "The key stays fixed while selected plaintexts vary. No other plaintexts are generated. "
         "Each trace is labeled HW(SBOX(plaintext XOR key)). Only observed classes fill the notebook. "
-        "All nine classes need at least 20 observations and strictly increasing means for submission. "
+        "All nine classes need at least 20 observations and finite means and nonnegative standard deviations for submission. "
         "view-chart profile opens the notebook without collecting. build-profile clear clears measurements. "
         "Changing the key clears measurements; changing inputs changes future captures.\n"
         "Output table: HW is the Hamming-weight class (0-8). count (Traces in the notebook) is how many "
@@ -186,7 +186,7 @@ help_texts = {
         "predicted power for that class. stddev is their spread, mostly measurement noise: how far a single "
         "measurement typically lands from its class mean."
     ),
-    "submit-profile": "Submit the measured profile for validation and enter stage 3. Usage: submit-profile. Requires all nine classes, at least 20 observations per class, and strictly increasing means. Building a profile never advances the stage automatically.",
+    "submit-profile": "Submit the measured profile for validation and enter stage 3. Usage: submit-profile. Requires all nine classes, at least 20 observations per class, and finite means and nonnegative standard deviations. Building a profile never advances the stage automatically.",
     "attack-inputs": (
         "Choose target plaintext bytes before capturing. Usage: attack-inputs <bytes/ranges 0-255>. No default. "
         "Inputs cycle in the chosen set, with every byte used at least once. Changing selection affects "
@@ -278,7 +278,7 @@ STAGE_GOALS = (
     "Characterize the identified chip using a controlled copy whose key you choose and hold fixed. "
     "Your profile relates measured power at the accepted sample to the nine possible Hamming "
     "weights of the AES S-box output as plaintexts vary. The goal is a measured profile with "
-    "enough observations in every class and consistently increasing means. Completion requires "
+    "enough observations in every class and finite, usable class statistics. Completion requires "
     "explicit submission of a valid profile; collecting data alone does not finish the stage.\n"
     f"Setup: Use {command_name('profile-key')} <byte> to hold the copy's key fixed and "
     f"{command_name('profile-inputs')} <bytes or ranges> to choose its inputs. "

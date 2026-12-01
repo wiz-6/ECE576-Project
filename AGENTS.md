@@ -15,6 +15,22 @@ the repository root. The paths below are relative to `game/`.
 - `session.py` owns game state, command dispatch, progression, and result exports.
 - `help.py` defines public command names, aliases, stage permissions, and student-facing goals.
 - `terminal.py` handles input, completion, rendering, and background capture jobs.
+- `assessment_ui.py` provides the stage-1 capture bench and collection-based Welch
+  comparison. Collections retain one example trace, means, unbiased variances,
+  and acquisition settings. The hidden key stays fixed while plaintext varies.
+  All three stages use graphical controls. The command
+  backend remains available for automated verification.
+- `profile_ui.py` provides stage-2 profile settings, collection, class statistics,
+  and explicit submission. It shares the assessment widgets and calls the
+  existing command backend for validation and progression. Captured profile
+  examples show the known computation and actual sample power. Submission uses
+  `analysis.profile_ready` (nine counts >=20, finite means and standard deviations,
+  nonnegative standard deviations); `monotonic` is a diagnostic, never a gate.
+- `recovery_ui.py` provides stage-3 target acquisition, named trace and candidate
+  dropdowns, profile overlays, key submission, and export. Post-win candidate
+  inspection remains available while new experiments are disabled. Each new
+  capture immediately displays the top-scoring candidate and makes the full
+  ranking available. The headless command backend retains direct scoring access.
 - `chip.py` models the simulated chips. `analysis.py` processes their measurements.
 
 Keep dispatch, help, and completion aligned when changing commands. The public

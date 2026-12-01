@@ -381,6 +381,27 @@ class GameTests(unittest.TestCase):
         self.assertFalse(self.game.profile_submitted)
         self.assertIn('Stage 1 /', self.send('game-status'))
 
+    def test_nonmonotonic_profile_is_accepted_and_nonfinite_statistics_are_rejected(self):
+        self.identify()
+        self.game.profile_key = 0
+        profile = dict(key=0, sample=self.game.sample, counts=[20] * 9,
+                       means=[4., 3., 2., 1., 0., 1., 2., 3., 4.],
+                       stddev=[1.] * 9, monotonic=False)
+        self.game.profile = profile
+        profile['means'][0] = float('nan')
+        self.assertIn('rejected', self.send('submit-profile'))
+        profile['means'][0] = 4.
+        profile['stddev'][0] = -1.
+        self.assertIn('rejected', self.send('submit-profile'))
+        profile['stddev'][0] = float('inf')
+        self.assertIn('rejected', self.send('submit-profile'))
+        profile['stddev'][0] = 1.
+        self.assertIn('Stage 2 complete', self.send('submit-profile'))
+        self.assertFalse(self.game.profile['monotonic'])
+        self.send('set attack-plaintexts 0-3')
+        self.send('run-attack 20')
+        self.assertIsNotNone(self.game.attack)
+
     def test_recovery_inputs_and_comparison_screen(self):
         self.identify()
         self.profile_capture(0, 300)
