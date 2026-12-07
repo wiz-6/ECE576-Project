@@ -59,6 +59,9 @@ class Terminal:
         self.input = ""
         self.cursor = 0
         self.prompt = "username> "
+        # Masked input is shown as asterisks and never echoed or kept in history.
+        self.mask_input = False
+        self.helper = None
         self.history = []
         self.history_index = 0
         self.draft = ""
@@ -75,10 +78,10 @@ class Terminal:
 
     def execute(self):
         value = self.input
-        self.write(self.prompt + value, self.INPUT_COLOR)
+        self.write(self.prompt + self.displayed_input(), self.INPUT_COLOR)
         self.input = ""
         self.cursor = 0
-        if value.strip():
+        if value.strip() and not self.mask_input:
             self.history.append(value)
         self.history_index = len(self.history)
         self.draft = ""
@@ -91,6 +94,9 @@ class Terminal:
         except Exception as error:
             output.write(f"An error occurred: {error}\n")
         self.write(output.getvalue())
+
+    def displayed_input(self):
+        return "*" * len(self.input) if self.mask_input else self.input
 
     def recall(self, direction):
         if self.history_index == len(self.history):
@@ -139,10 +145,12 @@ class Terminal:
                 2: self.recovery_ui, 3: self.recovery_ui}.get(self.stage_index)
 
     def handle_event(self, event):
+        if self.helper is not None and self.helper.handle_event(event, self.screen.get_size()):
+            return
         ui = self.stage_ui()
         if ui is not None:
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and event.pos[1] < 38:
-                self.stage_navigation(min(2, max(0, event.pos[0] * 3 // self.screen.get_width())))
+                self.stage_navigation(min(2, max(0, event.pos[0] * 3 // self.tab_width())))
                 return
             if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL, pygame.TEXTINPUT, pygame.KEYDOWN):
                 if hasattr(event, "pos"):
@@ -155,7 +163,7 @@ class Terminal:
             self.running = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if 0 <= event.pos[1] < 38 and 0 <= event.pos[0] < self.screen.get_width():
-                self.stage_navigation(min(2, event.pos[0] * 3 // self.screen.get_width()))
+                self.stage_navigation(min(2, event.pos[0] * 3 // self.tab_width()))
                 return
             if self.plot is not None and self.plot.get("kind") == "recovery" and self.plot.get("result"):
                 for rect, direction in self.trace_buttons:
@@ -202,8 +210,13 @@ class Terminal:
                 self.scroll += 10
             elif event.key == pygame.K_PAGEDOWN:
                 self.scroll = max(0, self.scroll - 10)
+            elif event.key == pygame.K_v and event.mod & pygame.KMOD_CTRL:
+                from helper import clipboard_text
+                pasted = clipboard_text()
+                self.input = self.input[:self.cursor] + pasted + self.input[self.cursor:]
+                self.cursor += len(pasted)
             elif event.key == pygame.K_c and event.mod & pygame.KMOD_CTRL:
-                self.write(self.prompt + self.input + "^C", self.INPUT_COLOR)
+                self.write(self.prompt + self.displayed_input() + "^C", self.INPUT_COLOR)
                 self.input = ""
                 self.cursor = 0
 
@@ -618,7 +631,14 @@ class Terminal:
         self.screen.set_clip(None)
         pygame.draw.line(self.screen, (65, 88, 107), (0, height), (width, height), 2)
 
+    def tab_width(self):
+        """Stage tabs stop short of the helper button in the top-right corner."""
+        width = self.screen.get_width()
+        return max(1, width - 70) if self.helper is not None else width
+
     def draw_stage_header(self, width):
+        pygame.draw.rect(self.screen, (17, 25, 34), (0, 0, width, 38))
+        width = self.tab_width()
         labels = ("1  Leak assessment", "2  Profiling", "3  Key recovery")
         if width < 740:
             labels = ("1  Assess", "2  Profile", "3  Recover")
@@ -691,6 +711,7 @@ class Terminal:
                         (screen.get_width(), max(1, screen.get_height() - 40))), (0, 40))
             self.draw_ui_text(commands, ui)
             self.draw_stage_header(screen.get_width())
+            self.draw_helper()
             pygame.display.flip()
             return
         width, height = self.screen.get_size()
@@ -735,7 +756,7 @@ class Terminal:
             self.screen.blit(self.font.render(line[bold_count:], True, color), (x, y))
         pygame.draw.line(self.screen, (48, 64, 78), (20, height - 83), (width - 20, height - 83))
         # Horizontally scroll long input to keep the insertion point visible.
-        full_input = self.prompt + self.input
+        full_input = self.prompt + self.displayed_input()
         cursor_column = len(self.prompt) + self.cursor
         start = max(0, cursor_column - columns + 1)
         self.screen.blit(self.font.render(full_input[start:start + columns], True, self.INPUT_COLOR),
@@ -751,7 +772,12 @@ class Terminal:
             hint = f"{self.stage_text} | help / show-stage-goal"
         self.screen.blit(self.font.render(hint, True, (110, 130, 148)), (20, height - 30))
         self.screen.set_clip(None)
+        self.draw_helper()
         pygame.display.flip()
+
+    def draw_helper(self):
+        if self.helper is not None:
+            self.helper.draw(self.screen)
 
     def run(self):
         clock = pygame.time.Clock()

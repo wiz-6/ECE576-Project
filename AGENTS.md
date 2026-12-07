@@ -31,6 +31,13 @@ the repository root. The paths below are relative to `game/`.
   inspection remains available while new experiments are disabled. Each new
   capture immediately displays the top-scoring candidate and makes the full
   ranking available. The headless command backend retains direct scoring access.
+- `helper.py` provides the optional AI helper: key-prefix provider detection
+  (Anthropic, or OpenAI-compatible chat completions), a system prompt built from
+  `help.py` and the stage help constants, a per-message snapshot of visible game
+  state (`describe_game`), background requests via `urllib`, and the corner
+  icon and chat overlay. `main.py` asks for the key, which is masked, before the username.
+  Keep the hidden key, chip classifications, leak windows, and the username out of
+  `describe_game`. Tests inject a fake transport, so they never use the network.
 - `chip.py` models the simulated chips. `analysis.py` processes their measurements.
 
 Keep dispatch, help, and completion aligned when changing commands. The public

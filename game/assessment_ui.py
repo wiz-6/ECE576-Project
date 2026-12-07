@@ -9,6 +9,16 @@ import pygame
 from analysis import checkpoint, welch_t
 
 
+HELP_PARAGRAPHS = [
+    'Investigate which chip has input-dependent power consumption and identify a time sample where the effect occurs.',
+    'On the capture bench, select a chip. A simulated multimeter measures relative power over 200 time samples during one modeled AES S-box computation. The secret key stays fixed and hidden throughout stage 1.',
+    'Fixed plaintext uses your chosen byte for every trace. Random plaintext chooses a fresh byte from 0–255 for each trace. Number of traces controls how many independent measurements are collected. The upper graph shows one example; the lower graph averages only the current collection. Both plots fill over two seconds, regardless of collection size.',
+    'Send saved collections to T-test. Open either group dropdown to select a named collection; scroll to browse longer lists. Welch’s t-test compares their sample means using their variances and sizes. Each group needs at least two traces and must be a different collection. The chip and capture settings for each group remain visible; decide whether your comparison supports your conclusion.',
+    'Choose a positive t threshold and run the test. The orange lines mark the cutoff. Click the graph or type a sample index, then submit the chip and sample you identified. A large absolute t statistic provides evidence of different means; a result below the cutoff is inconclusive. Think about your input choices, measurement noise, and collection sizes.',
+    'Stages 2 and 3 unlock through play. Click an unlocked stage above to revisit it. Stages 2 and 3 have their own workspaces and Help & concepts tabs.'
+]
+
+
 def collect_batch(chip, key, count, mode, plaintext, cancel=None, progress=None, preview=None):
     """Retain sufficient statistics and one example, independent of batch size."""
     if not 1 <= count <= 50000 or mode not in ('fixed', 'random') or not 0 <= plaintext <= 255:
@@ -373,14 +383,7 @@ class AssessmentUI:
             self.label('Uses chip from group A', 480, 622, (143, 166, 183))
         else:
             import textwrap
-            paragraphs = [
-                'Investigate which chip has input-dependent power consumption and identify a time sample where the effect occurs.',
-                'On the capture bench, select a chip. A simulated multimeter measures relative power over 200 time samples during one modeled AES S-box computation. The secret key stays fixed and hidden throughout stage 1.',
-                'Fixed plaintext uses your chosen byte for every trace. Random plaintext chooses a fresh byte from 0–255 for each trace. Number of traces controls how many independent measurements are collected. The upper graph shows one example; the lower graph averages only the current collection. Both plots fill over two seconds, regardless of collection size.',
-                'Send saved collections to T-test. Open either group dropdown to select a named collection; scroll to browse longer lists. Welch’s t-test compares their sample means using their variances and sizes. Each group needs at least two traces and must be a different collection. The chip and capture settings for each group remain visible; decide whether your comparison supports your conclusion.',
-                'Choose a positive t threshold and run the test. The orange lines mark the cutoff. Click the graph or type a sample index, then submit the chip and sample you identified. A large absolute t statistic provides evidence of different means; a result below the cutoff is inconclusive. Think about your input choices, measurement noise, and collection sizes.',
-                'Stages 2 and 3 unlock through play. Click an unlocked stage above to revisit it. Stages 2 and 3 have their own workspaces and Help & concepts tabs.'
-            ]
+            paragraphs = HELP_PARAGRAPHS
             y = 164
             for paragraph in paragraphs:
                 for line in textwrap.wrap(paragraph, 96):

@@ -7,6 +7,16 @@ from chip import SBOX
 from profile_ui import ProfileUI
 
 
+HELP_SECTIONS = [
+    ('Objective', 'Use your submitted profile to evaluate secret-key candidates for the target chip. The accepted chip and time sample carry forward. The target key stays fixed and hidden.'),
+    ('Target inputs', 'Apply the plaintext bytes you want to measure. Use decimal or 0x hex bytes, comma-separated lists, or ascending ranges. Total traces is a capture budget, shared across the selected inputs. It must cover every selected byte at least once. Collect target traces creates a fresh capture; it does not pool previous attacks.'),
+    ('Compare measurements', 'The upper graph shows one representative time trace per selected plaintext. The amber line marks the accepted sample. The lower graph overlays the submitted profile in green and measured class means assigned under the selected secret-key candidate in blue. The amber point is the chosen trace’s observation, with its distance from that class’s profile mean.'),
+    ('Secret-key candidates', 'The candidate dropdown contains all 256 possible key bytes, ordered by mean squared distance. Candidate ranking shows the leading eight. Lower distance means a closer fit to your profile, not a guarantee of the correct key. Use the target-trace dropdown to inspect named measurements and consider whether your selected inputs provide useful evidence.'),
+    ('Submit and review', 'Type your own key-byte guess and submit it explicitly. A correct guess completes the game. Completed results remain available for review. Export results on Candidate ranking saves your recorded evidence without overwriting an existing file.'),
+    ('Navigation', 'Use the tabs for measurements, candidate rankings, and these explanations. Click unlocked stages above to revisit them. Cancelling a running capture preserves previous completed results.')
+]
+
+
 class RecoveryUI(ProfileUI):
     def __init__(self, game):
         super().__init__(game)
@@ -222,14 +232,7 @@ class RecoveryUI(ProfileUI):
         self.command('export-results ' + shlex.quote(self.fields['export'].strip()))
 
     def draw_help(self):
-        paragraphs = [
-            ('Objective', 'Use your submitted profile to evaluate secret-key candidates for the target chip. The accepted chip and time sample carry forward. The target key stays fixed and hidden.'),
-            ('Target inputs', 'Apply the plaintext bytes you want to measure. Use decimal or 0x hex bytes, comma-separated lists, or ascending ranges. Total traces is a capture budget, shared across the selected inputs. It must cover every selected byte at least once. Collect target traces creates a fresh capture; it does not pool previous attacks.'),
-            ('Compare measurements', 'The upper graph shows one representative time trace per selected plaintext. The amber line marks the accepted sample. The lower graph overlays the submitted profile in green and measured class means assigned under the selected secret-key candidate in blue. The amber point is the chosen trace’s observation, with its distance from that class’s profile mean.'),
-            ('Secret-key candidates', 'The candidate dropdown contains all 256 possible key bytes, ordered by mean squared distance. Candidate ranking shows the leading eight. Lower distance means a closer fit to your profile, not a guarantee of the correct key. Use the target-trace dropdown to inspect named measurements and consider whether your selected inputs provide useful evidence.'),
-            ('Submit and review', 'Type your own key-byte guess and submit it explicitly. A correct guess completes the game. Completed results remain available for review. Export results on Candidate ranking saves your recorded evidence without overwriting an existing file.'),
-            ('Navigation', 'Use the tabs for measurements, candidate rankings, and these explanations. Click unlocked stages above to revisit them. Cancelling a running capture preserves previous completed results.')
-        ]
+        paragraphs = HELP_SECTIONS
         y = 166
         for title, paragraph in paragraphs:
             self.label(title.upper(), 32, y, (111, 231, 181))

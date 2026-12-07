@@ -19,7 +19,17 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Enter your WPI username when prompted.
+When the game starts, you can paste an API key for the optional AI helper
+(OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, or xAI) with Ctrl+V and
+press Enter, or press Enter to skip. Then enter your WPI username when prompted.
+
+## AI helper
+
+Click the **HELP** button in the top-right corner to open the helper. If you
+skipped the key at startup, you can paste one there. The helper can see your
+current progress and results, so you can ask it about a concept or a control
+when you're stuck. It gives hints, not answers. Your key stays in memory only
+while the game is open. Using the helper may cost money on your API account.
 
 ## Play
 

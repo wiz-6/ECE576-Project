@@ -9,6 +9,16 @@ from assessment_ui import AssessmentUI
 from analysis import profile_ready
 
 
+HELP_SECTIONS = [
+    ('Objective', 'Build a measured relationship between power at your accepted time sample and the Hamming weight of the modeled S-box output. The chip and time sample carry forward from your assessment.'),
+    ('Controlled experiment', 'You are using a controlled copy of the identified chip. Choose a known key byte and keep it fixed while varying the plaintexts. This profiling key is yours to choose; the target chip’s secret key remains hidden.'),
+    ('Capture settings', 'Apply a known key, a plaintext selection, and traces per plaintext using the separate Apply buttons. Bytes can be decimal or 0x hex. Plaintexts accept comma-separated bytes and ascending ranges, such as 3,8,12-16. The trace count repeats each selected plaintext.'),
+    ('Measurements', 'Collect profile traces adds measurements to your existing profile. Power is measured only at the accepted time sample. The graph and table show observed class counts, mean power, and standard deviation. Missing classes stay blank. Changing the known key clears existing measurements; Clear measurements lets you start again with the same settings.'),
+    ('Submission', 'Review your evidence and submit explicitly when ready. A valid profile needs all nine classes, at least 20 observations per class, and finite measured means and nonnegative standard deviations. Class means do not need to increase; their measured relationship is what the model learns. Building a profile does not advance the stage. After submission, the accepted profile is available for review and stage 3 unlocks.'),
+    ('Navigation', 'Use the tabs to switch between the workspace and these explanations. The stage bar above returns to unlocked stages. Finish or cancel a running capture before switching stages. Cancelling preserves completed measurements.')
+]
+
+
 class ProfileUI(AssessmentUI):
     def __init__(self, game):
         super().__init__(game)
@@ -215,14 +225,7 @@ class ProfileUI(AssessmentUI):
         self.label('The profile describes power distributions at one sample, not a full time trace.', 32, 628)
 
     def draw_help(self):
-        paragraphs = [
-            ('Objective', 'Build a measured relationship between power at your accepted time sample and the Hamming weight of the modeled S-box output. The chip and time sample carry forward from your assessment.'),
-            ('Controlled experiment', 'You are using a controlled copy of the identified chip. Choose a known key byte and keep it fixed while varying the plaintexts. This profiling key is yours to choose; the target chip’s secret key remains hidden.'),
-            ('Capture settings', 'Apply a known key, a plaintext selection, and traces per plaintext using the separate Apply buttons. Bytes can be decimal or 0x hex. Plaintexts accept comma-separated bytes and ascending ranges, such as 3,8,12-16. The trace count repeats each selected plaintext.'),
-            ('Measurements', 'Collect profile traces adds measurements to your existing profile. Power is measured only at the accepted time sample. The graph and table show observed class counts, mean power, and standard deviation. Missing classes stay blank. Changing the known key clears existing measurements; Clear measurements lets you start again with the same settings.'),
-            ('Submission', 'Review your evidence and submit explicitly when ready. A valid profile needs all nine classes, at least 20 observations per class, and finite measured means and nonnegative standard deviations. Class means do not need to increase; their measured relationship is what the model learns. Building a profile does not advance the stage. After submission, the accepted profile is available for review and stage 3 unlocks.'),
-            ('Navigation', 'Use the tabs to switch between the workspace and these explanations. The stage bar above returns to unlocked stages. Finish or cancel a running capture before switching stages. Cancelling preserves completed measurements.')
-        ]
+        paragraphs = HELP_SECTIONS
         y = 166
         for title, paragraph in paragraphs:
             self.label(title.upper(), 32, y, (111, 231, 181))
