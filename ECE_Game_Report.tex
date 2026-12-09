@@ -1,0 +1,91 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\title{ECE 576 Final Report}
+\author{Brayden Little \and Cami Payne}
+\date{December 9, 2026}
+
+\begin{document}
+\maketitle
+\section{Motivation and Learning Objective}
+
+By teaching about leakage assessment and advanced side-channel attacks we can demonstrate
+how, even when a system is cryptographically secure, implementations can still leak sensitive data. We
+focus on profiled attacks which are even able to bypass classic defenses like hiding and masking. We
+hope that by demonstrating the ways in this insecurity can be exploited, students will have stronger
+ideas of how to design systems to be secure, even against physical attacks.
+
+After playing our game, students will learn the broad concepts used to assess for leakage and
+build a profile of a chip to exploit that leakage. For instance, in the first phase, students will need to run
+their own statistical tests against various simulated chip traces. This teaches students how statistical
+anomalies can indicate an exploitable issue with a physical implementation of encryption. Furthermore,
+the second and third phase of the game teaches students about profiled attacks by having them build a
+profile from a version of the chip they control and use that profile to determine part of the secret key
+used in the leaky chip. This will allow students to understand the process of building a model of a
+chip's leakage and how that model can be used to recover secrets from it.
+
+\section{Design and Implementation}
+
+Our game is played in three phases.
+
+\subsection{Phase One: Leakage Assessment}
+
+In phase one, students must identify which of four
+simulated chips running AES is leaking data. Three of the chips will produce traces that do not depend
+on the randomly-selected secret key, but they include red herrings such as power spike added at fixed
+or random points, but the forth chip will show a power spike that relies on the secret key. Students can
+request as many traces as they want from any chip and they can choose to run the trace with a random
+plaintext input or fixed plaintext input. They can use collections of the traces in $t$-tests to look for
+statistical anomalies, and when they identify that a time index in a chip shows significant change
+between a fixed and random dataset they can submit a guess for which chip is leaky and at what time
+index.
+
+\subsection{Phase Two: Building a Profile}
+
+Phase two is about building a profile. One particular design decision we made to promote the
+learning objective was to simplify the overall attack by having students make a profile of the Hamming
+weight of the S-Box output's effect on the power draw over other, more complicated profiles, such as
+templates. This conveys the general concepts of profiling while keeping the technical details simple.
+Students choose what key to build the profile under (to demonstrate that they have control over this
+version of the chip) and what plaintexts to use when building their profile, along with the number of
+traces to use when building their profile. As the traces are taken they can see the profile they build that
+shows how the Hamming weight of the S-Box output corresponds to the power draw. This phase is
+completed when students submit a profile that shows the relationship between Hamming weight and
+power.
+
+\subsection{Phase Three: Key Recovery}
+
+In phase three students use their profile to recover the secret key that was running on the chip
+they identified in phase one. This is accomplished by choosing what plaintexts to use as input and how
+many total operations to trace. The results of their traces are compared to the profile they built in step
+two to rand possible key byte candidates based on what Hamming weight the observed power draw
+corresponds to in the profile. Students use this ranking to submit a guess for the first secret key byte,
+which gets verified by the program.
+
+\section{Testing, Revisions and Lessons Learned}
+
+The main issues were a few technical issues with installation and the UI, which were trivial to
+fix, and that the game was confusing to understand how to play without a tutorial. In order to fix this
+issue we decided to overhaul how the game was played. We switched from termial-based user
+interaction to a UI with buttons. This makes what each action does more apparent. Furthermore, we
+added a full ``help screen'' for each phase that describes the core concepts, goal for the phase, and
+actions that users can take to achieve the goal.
+
+By making these changes we made the game's actions and concepts clearer to students. For
+instance, one of our friends who did not take this class was able to try both versions of the game. While
+he was confused by what to do in the first iteration, he understood the new version well and was able to
+better grasp the concepts of leakage assessment and profiled attacks.
+
+\section{AI Disclosure}
+
+We used Codex and Claude Code to develop the game. AI did most of the coding while we
+designed the game, telling the agents what to implement. We tested all the changes made by AI and
+iteratively instructed it how to make changes so that the game aligned with our design. We verified the
+results by testing the game and ensuring that all text was accurate.
+
+\end{document}
